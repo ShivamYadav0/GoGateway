@@ -1,6 +1,6 @@
-# GoGateway
+# GoAuth
 
-GoGateway is a modern Go microservice example built with Gin, GORM, Redis cache, Kafka event streaming, JWT authentication, and PostgreSQL. It demonstrates a simple API gateway pattern with user authentication, product creation, caching, and background outbox relay processing.
+GoAuth is a modern Go microservice example built with Gin, GORM, Redis cache, Kafka event streaming, JWT authentication, and PostgreSQL. It demonstrates a simple API gateway pattern with user authentication, product creation, caching, and background outbox relay processing.
 
 ## Features
 
@@ -34,8 +34,8 @@ GoGateway is a modern Go microservice example built with Gin, GORM, Redis cache,
 1. Clone repository
 
 ```bash
-git clone https://github.com/ShivamYadav0/GoGateway.git
-cd GoGateway
+git clone https://github.com/ShivamYadav0/GoAuth.git
+cd GoAuth
 ```
 
 2. Build the application
