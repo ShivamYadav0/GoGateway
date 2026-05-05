@@ -182,7 +182,7 @@ go test -v --inside test folder
 ```
 
 ```bash
-
+# For creating a test db
 docker run -d \
   -e POSTGRES_USER=test \
   -e POSTGRES_PASSWORD=test \
