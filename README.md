@@ -176,6 +176,19 @@ go run cmd/api/main.go
 Run tests:
 ```bash
 go test ./...
+
+To run a specific file
+go test -v --inside test folder
+```
+
+```bash
+
+docker run -d \
+  -e POSTGRES_USER=test \
+  -e POSTGRES_PASSWORD=test \
+  -e POSTGRES_DB=test_db \
+  -p 5433:5432 postgres:16-alpine
+
 ```
 
 ## Simulation

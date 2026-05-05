@@ -9,9 +9,12 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// AuthHandler handles authentication-related HTTP requests
+// It uses a UserRepositoryInterface to interact with the user data store, allowing for flexibility in testing and implementation
 type AuthHandler struct {
 	Repo repository.UserRepositoryInterface
 }
+
 
 func (h *AuthHandler) Register(c *gin.Context) {
 	var user models.User
