@@ -41,7 +41,9 @@ func TestRegister_Mock(t *testing.T) {
 			name:    "success",
 			payload: models.User{Username: "test", Password: "123456"},
 			mockSetup: func(repo *repository.MockUserRepository) {
-				repo.On("CreateUser", mock.Anything).Return(nil)
+				repo.On("CreateUser", mock.MatchedBy(func(u *models.User) bool {
+	return u.Username != "" && u.Password != ""
+})).Return(nil)
 			},
 			expectedStatus: http.StatusCreated,
 		},
@@ -57,7 +59,9 @@ func TestRegister_Mock(t *testing.T) {
 			name:    "db failure",
 			payload: models.User{Username: "test", Password: "123456"},
 			mockSetup: func(repo *repository.MockUserRepository) {
-				repo.On("CreateUser", mock.Anything).
+				repo.On("CreateUser", mock.MatchedBy(func(u *models.User) bool {
+	return u.Username != "" && u.Password != ""
+})).
 					Return(errors.New("db error"))
 			},
 			expectedStatus: http.StatusInternalServerError,

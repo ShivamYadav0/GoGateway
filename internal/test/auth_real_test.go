@@ -43,7 +43,7 @@ func TestRegister_RealDB(t *testing.T) {
 	r.POST("/register", h.Register)
 
 	payload := models.User{
-		Username: "realgguseggr",
+		Username: "jbhbg",
 		Password: "123456",
 	}
 

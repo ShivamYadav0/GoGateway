@@ -15,6 +15,7 @@ type UserRepository struct {
 }
 
 func (r *UserRepository) CreateUser(user *models.User) error {
+	
 	return r.DB.Create(user).Error
 }
 
