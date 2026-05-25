@@ -1,196 +1,446 @@
-# GoAuth
+# GoGateway
 
-GoAuth is a modern Go microservice example built with Gin, GORM, Redis cache, Kafka event streaming, JWT authentication, and PostgreSQL. It demonstrates a simple API gateway pattern with user authentication, product creation, caching, and background outbox relay processing.
+A production-ready Go microservices reference implementation demonstrating:
+- **Microservices architecture** with separate auth, product, and notification services
+- **API Gateway** using NGINX for request routing
+- **Event-driven design** with Kafka and outbox pattern
+- **Caching** with Redis cache-aside pattern
+- **Authentication** with JWT and bcrypt password hashing
+- **Database** migration and persistence with PostgreSQL and GORM
+- **Testing** with unit tests and mocks
 
-## Features
+## Overview
 
-- JWT-based authentication and protected routes
-- PostgreSQL persistence using GORM
-- Redis cache for fast product reads
-- Kafka event publishing with an outbox relay pattern
-- Bcrypt password hashing for secure user credentials
-- Docker Compose stack for local development
-- Unit test coverage for authentication flows
+GoGateway splits the monolith into three independent microservices:
+
+| Service | Port | Purpose |
+|---------|------|---------|
+| **auth** | 8081 | User registration, login, JWT token issuance |
+| **product** | 8082 | Product CRUD, Redis caching, Kafka event publishing |
+| **notification** | 8083 | Kafka consumer, event processing, notification handlers |
+| **nginx** | 80 | Gateway proxy, request routing, unified entry point |
+
+## Architecture
+
+```
+Client → NGINX Gateway (80)
+           ├── /auth/* → Auth Service (8081)
+           ├── /api/v1/* → Product Service (8082)
+           └── /healthz → Notification Service (8083)
+```
+
+### Core Technologies
+
+- **Go 1.21** with Gin framework
+- **PostgreSQL** for persistence (users, products, outbox)
+- **Redis** for caching (cache-aside pattern)
+- **Kafka** for event publishing and consumption
+- **NGINX** as API gateway
+- **Docker Compose** for local orchestration
+
+### Key Patterns
+
+- **Outbox Pattern**: Product events safely published to Kafka via database transaction
+- **Cache-Aside**: Products fetched from Redis first, fallback to database
+- **API Gateway**: NGINX routes requests to backend services
+- **Microservices**: Independent services with separate databases (shared for demo)
 
 ## Project Structure
 
-- `cmd/api/main.go` — application entry point and dependency wiring
-- `internal/auth` — JWT authentication middleware
-- `internal/handlers` — HTTP handlers for auth and product routes
-- `internal/cache` — Redis cache helper
-- `internal/models` — data models for users, products, and outbox events
-- `internal/repository` — database repository layer and mocks
-- `internal/queue` — Kafka producer, consumer, and outbox relay logic
-- `internal/test` — unit tests
-
-## Requirements
-
-- Go 1.21+
-- Docker & Docker Compose
-- Optional: make or shell access for local commands
-
-## Local Setup
-
-1. Clone repository
-
-```bash
-git clone https://github.com/ShivamYadav0/GoAuth.git
-cd GoAuth
+```
+.
+├── cmd/
+│   ├── api/main.go              # Legacy monolith (preserved)
+│   ├── auth/main.go             # Auth service entrypoint
+│   ├── product/main.go          # Product service entrypoint
+│   └── notification/main.go     # Notification service entrypoint
+├── internal/
+│   ├── auth/                    # JWT middleware and token helpers
+│   ├── cache/                   # Redis cache helpers
+│   ├── handlers/                # HTTP request handlers (reusable)
+│   ├── models/                  # Domain models (User, Product, Outbox)
+│   ├── repository/              # Data access layer and mocks
+│   ├── queue/                   # Kafka producer/consumer/relay
+│   └── test/                    # Unit and integration tests
+├── nginx/
+│   └── nginx.conf               # Gateway configuration
+├── docker-compose.yml           # Microservices orchestration
+├── Dockerfile                   # Multi-service build (SERVICE arg)
+└── README.md                    # This file
 ```
 
-2. Build the application
+## Prerequisites
+
+- **Go 1.21+** (for local development)
+- **Docker & Docker Compose** (for running the stack)
+
+## Quick Start
+
+### 1. Clone and Navigate
 
 ```bash
-go build ./cmd/api/main.go
+git clone https://github.com/ShivamYadav0/GoGateway.git
+cd GoGateway
 ```
 
-3. Run the full stack with Docker Compose
+### 2. Start the Full Stack
 
 ```bash
 docker compose up --build
 ```
 
-4. Open the API at:
+This will start:
+- PostgreSQL database
+- Redis cache
+- Kafka broker
+- Auth service (8081)
+- Product service (8082)
+- Notification service (8083)
+- NGINX gateway (80)
 
-```text
-http://localhost:8080
+### 3. Test the Gateway
+
+```bash
+curl http://localhost/api/v1/profile
+# Output: {"error":"Unauthorized"}
 ```
-
-## Environment Variables
-
-The service supports these variables:
-
-- `PORT` — HTTP server port (default: `8080`)
-- `DATABASE_URL` — PostgreSQL DSN
-- `REDIS_URL` — Redis address (default: `localhost:6379`)
-- `KAFKA_BROKERS` — Kafka broker list (default: `localhost:9092`)
-- `JWT_SECRET` — JWT signing secret
 
 ## API Endpoints
 
-### Public
+### Auth Service
 
-- `POST /register` — register a new user
-- `POST /login` — login and receive a JWT token
-
-### Protected
-
-- `GET /api/v1/profile` — returns the authenticated user profile
-- `POST /api/v1/products` — create a product and enqueue an event
-- `GET /api/v1/products/:id` — retrieve a product; uses cache first
-
-## Example Requests
-
-Register a user:
+Register a new user:
 
 ```bash
-curl -X POST http://localhost:8080/register \
+curl -X POST http://localhost/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username":"user1","password":"password123"}'
+  -d '{
+    "username": "alice",
+    "password": "securepass123"
+  }'
 ```
 
-Login:
+Login and get JWT token:
 
 ```bash
-curl -X POST http://localhost:8080/login \
+curl -X POST http://localhost/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"user1","password":"password123"}'
+  -d '{
+    "username": "alice",
+    "password": "securepass123"
+  }'
+# Output: {"token":"eyJhbGc..."}
 ```
 
-Use the returned token:
+### Product Service (Requires JWT)
+
+Create a product:
 
 ```bash
-curl http://localhost:8080/api/v1/profile \
-  -H "Authorization: Bearer <TOKEN>"
+TOKEN="<JWT_TOKEN_FROM_LOGIN>"
+
+curl -X POST http://localhost/api/v1/products \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{
+    "name": "Laptop",
+    "price": 1299.99
+  }'
+```
+
+Fetch a product (cached):
+
+```bash
+curl http://localhost/api/v1/products/1 \
+  -H "Authorization: Bearer $TOKEN"
+
+# First call: source=database
+# Second call: source=cache
+```
+
+### Health Check
+
+```bash
+curl http://localhost/healthz
 ```
 
 ## Running Tests
 
+### Quick Unit Tests
+
 ```bash
+cd /workspaces/GoGateway
 go test ./...
 ```
 
-## Notes
+Run specific service tests:
 
-- The project uses an outbox relay pattern to safely publish events to Kafka after database writes.
-- The Redis cache is used as a cache-aside layer for product reads.
-- Passwords are hashed with bcrypt before storage.
+```bash
+go test ./internal/handlers
+go test ./internal/repository
+go test ./internal/test
+```
 
-## License
+### Comprehensive Test Scripts
 
-This repository is open source and available for experimentation and learning.
+This project includes automated test scripts for different scenarios:
 
+#### 1. Integration Tests (Full Stack)
 
-A modern Go-based API gateway with authentication, caching, and event-driven architecture using Kafka.
+Test all services, gateway routing, caching, and event processing:
 
-## Features
+```bash
+bash test-all.sh
+```
 
-- JWT-based authentication with bcrypt password hashing
-- Product management with caching (Redis)
-- Event-driven architecture with Kafka and outbox pattern
-- PostgreSQL database with GORM
-- Docker containerization
-- Graceful shutdown
+**What it tests:**
+- Service health checks (auth, product, notification)
+- NGINX gateway routing
+- User registration and login flow
+- JWT token validation
+- Product creation and retrieval
+- Redis caching (database vs cache source)
+- Kafka event publishing
+- Protected endpoint authorization
 
-## Architecture
+#### 2. Docker Test Runner
 
-- **API Layer**: Gin framework for HTTP routing
-- **Auth**: JWT tokens with middleware
-- **Cache**: Redis for product caching
-- **Queue**: Kafka for event publishing with outbox pattern
-- **Database**: PostgreSQL with GORM ORM
+Start stack, run integration tests, then cleanup:
 
-## Quick Start
+```bash
+bash run-tests.sh test
+```
 
-1. Clone the repository
-2. Run with Docker Compose:
-   ```bash
-   docker-compose up --build
-   ```
-3. The API will be available at `http://localhost:8080`
+Additional commands:
 
-## API Endpoints
+```bash
+bash run-tests.sh build       # Build Docker images
+bash run-tests.sh up         # Start stack (keep running)
+bash run-tests.sh down       # Stop stack
+bash run-tests.sh clean      # Clean up all resources
+bash run-tests.sh logs       # Follow stack logs
+```
 
-- `POST /register` - Register a new user
-- `POST /login` - Login and get JWT token
-- `GET /api/v1/profile` - Get user profile (requires auth)
-- `POST /api/v1/products` - Create a product (requires auth)
-- `GET /api/v1/products/:id` - Get a product (requires auth, cached)
+#### 3. Local Tests (No Docker)
+
+Run unit tests, code formatting checks, and module verification:
+
+```bash
+bash test-local.sh
+```
+
+**What it tests:**
+- Go code compilation
+- Unit test suite
+- Code formatting (gofmt)
+- Go module verification
+- Optional: Linting (if golangci-lint installed)
+
+#### 4. CI/CD Test Runner
+
+Comprehensive test for CI/CD pipelines:
+
+```bash
+bash test-ci.sh
+```
+
+**What it does:**
+- Checks prerequisites (go, docker, docker-compose)
+- Code quality checks (formatting, modules)
+- Builds and unit tests
+- Docker image builds
+- Full integration tests
+- Cleanup
+
+### Manual Testing
+
+Start the stack and run tests manually:
+
+```bash
+# Terminal 1: Start the stack
+docker compose up --build
+
+# Terminal 2: Run integration tests
+bash test-all.sh
+
+# Terminal 3: Check logs
+docker compose logs -f
+
+# Terminal 4: Manual curl tests
+curl -X POST http://localhost/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"username":"testuser","password":"password123"}'
+```
+
+## Building Services Individually
+
+The `Dockerfile` uses multi-stage builds and accepts a `SERVICE` build argument:
+
+### Build Auth Service
+
+```bash
+docker build --build-arg SERVICE=auth -t gogateway-auth:latest .
+```
+
+### Build Product Service
+
+```bash
+docker build --build-arg SERVICE=product -t gogateway-product:latest .
+```
+
+### Build Notification Service
+
+```bash
+docker build --build-arg SERVICE=notification -t gogateway-notification:latest .
+```
 
 ## Environment Variables
 
-- `PORT` - Server port (default: 8080)
-- `DATABASE_URL` - PostgreSQL connection string
-- `REDIS_URL` - Redis address (default: localhost:6379)
-- `KAFKA_BROKERS` - Kafka brokers (default: localhost:9092)
-- `JWT_SECRET` - JWT signing secret
+Configure services via environment variables or `.env` file:
 
-## Development
+| Variable | Default | Service | Purpose |
+|----------|---------|---------|---------|
+| `PORT` | varies | all | Service port |
+| `DATABASE_URL` | (required) | auth, product | PostgreSQL DSN |
+| `REDIS_URL` | redis:6379 | product | Redis address |
+| `KAFKA_BROKERS` | kafka:9092 | product, notification | Kafka brokers |
+| `JWT_SECRET` | secret-key | auth, product | JWT signing secret |
 
-Run locally:
-```bash
-go mod tidy
-go run cmd/api/main.go
+### Example `.env`
+
+```env
+DATABASE_URL=postgres://user:password@db:5432/gin_db?sslmode=disable
+REDIS_URL=redis:6379
+KAFKA_BROKERS=kafka:9092
+JWT_SECRET=your-secret-key-2026
 ```
 
-Run tests:
-```bash
-go test ./...
+## Service Details
 
-To run a specific file
-go test -v --inside test folder
+### Auth Service (8081)
+
+Handles user authentication and JWT issuance.
+
+**Features:**
+- User registration with bcrypt password hashing
+- Login with password verification
+- JWT token generation with 24-hour expiry
+- Health check endpoint
+
+**Routes:**
+- `POST /auth/register` — Register new user
+- `POST /auth/login` — Login and get JWT
+- `GET /healthz` — Service health
+
+**Database:** PostgreSQL (users table)
+
+### Product Service (8082)
+
+Manages products with caching and event publishing.
+
+**Features:**
+- Product creation with atomic transactions
+- Redis cache-aside pattern
+- Kafka event publishing via outbox pattern
+- JWT-protected endpoints
+
+**Routes:**
+- `POST /api/v1/products` — Create product (requires JWT)
+- `GET /api/v1/products/:id` — Get product, cached (requires JWT)
+- `GET /healthz` — Service health
+
+**Database:** PostgreSQL (products, outbox tables)
+**Cache:** Redis (product snapshots)
+**Events:** Kafka (product_created topic)
+
+### Notification Service (8083)
+
+Consumes Kafka events and processes background tasks.
+
+**Features:**
+- Kafka consumer for product_created events
+- Asynchronous event processing
+- Health check endpoint
+
+**Routes:**
+- `GET /healthz` — Service health
+
+**Events:** Consumes Kafka product_created topic
+
+## Cleanup
+
+Remove all containers and volumes:
+
+```bash
+docker compose down --volumes
 ```
 
-```bash
-# For creating a test db
-docker run -d \
-  -e POSTGRES_USER=test \
-  -e POSTGRES_PASSWORD=test \
-  -e POSTGRES_DB=test_db \
-  -p 5433:5432 postgres:16-alpine
+Remove all GoGateway images:
 
+```bash
+docker rmi $(docker images | grep gogateway | awk '{print $3}')
 ```
 
-## Simulation
+## Development Workflow
 
-Use the provided `simulate.sh` script to test the API endpoints.
+### Local Development (No Docker)
+
+```bash
+# Terminal 1: Start PostgreSQL
+docker run -d -e POSTGRES_PASSWORD=password -e POSTGRES_DB=gin_db -p 5432:5432 postgres:16-alpine
+
+# Terminal 2: Start Kafka and Redis
+docker run -d -p 9092:9092 apache/kafka:3.7.0
+docker run -d -p 6379:6379 redis:alpine
+
+# Terminal 3: Run auth service
+go run cmd/auth/main.go
+
+# Terminal 4: Run product service
+go run cmd/product/main.go
+
+# Terminal 5: Run notification service
+go run cmd/notification/main.go
+```
+
+### Adding New Services
+
+To add a new microservice:
+
+1. Create `cmd/<service>/main.go`
+2. Add service to `docker-compose.yml`
+3. Add NGINX routing in `nginx/nginx.conf`
+4. Update this README
+
+## Performance Notes
+
+- **Caching:** Product queries hit Redis first (10-minute TTL)
+- **Events:** Kafka provides reliable event publishing with outbox transactional safety
+- **Auth:** JWT validation happens on each protected request (middleware)
+- **Scaling:** Each service can be scaled independently
+
+## Known Limitations
+
+- Shared database (production: separate per service)
+- In-memory JWT secret (production: use secret manager)
+- No authentication between services (production: use mTLS or service-to-service tokens)
+- No distributed tracing (production: add OpenTelemetry)
+
+## Testing Coverage
+
+- Unit tests with mocks (`internal/test/auth_test.go`)
+- Integration tests with real database
+- Mock repository implementations for testing
+
+## License
+
+Open source for learning and experimentation. Use freely for educational purposes.
+
+## Next Steps
+
+- Add distributed tracing with OpenTelemetry
+- Implement gRPC for inter-service communication
+- Add API documentation with OpenAPI/Swagger
+- Set up CI/CD pipeline with GitHub Actions
+- Add metrics collection with Prometheus
+- Implement circuit breakers for resilience
